@@ -23,9 +23,27 @@ don't "simplify" it away.
    decisions), `photos/`, and a `CLAUDE.md` that loads this guide. Then work
    from inside that folder.
 
-## Before any layout: settle these with the person
+## Before any layout: interview the person
 
-Ask, don't assume. Talk each through, then record the answers in `plan.md`.
+Settle the basics before laying out a single page. Run it as an interview,
+not a form:
+
+- **One question at a time, each with your recommended answer and the
+  reason.** "Most of what you've shown me is wide, so I'd go landscape.
+  Sound right?" is easier to answer than an open question. Don't assume
+  they haven't thought about it, though. If they already know, take their
+  answer and move on.
+- **Follow the branches.** The list below is where to start, not all there
+  is to ask. A wedding book raises questions a travel book never would
+  (whose photos, guest shots, the order of the day). Ask the follow-ups an
+  answer opens up before moving to the next topic.
+- **Look instead of asking** when you can. If they point at a folder,
+  check the photos' shapes and count yourself, and only ask what you can't
+  tell.
+- **End with a summary in `plan.md`** of every answer, and get a yes before
+  any layout work.
+
+The printer is Mixam. Start with:
 
 - **What's the book for, and who reads it?** One question settles a lot:
   "When they get to the last page, what do you want them to come away
@@ -33,10 +51,13 @@ Ask, don't assume. Talk each through, then record the answers in `plan.md`.
   organized. A private book needs no credits, captions in a publishing
   style or anything else a book for sale would have. Watch for a single
   loosely used word ("yearbook", "album") quietly deciding the structure.
-- **Printer, binding and trim size.** These come before layout because the
-  page shape changes every page. Pick the shape from the photos: mostly
-  landscape photos float in white on a portrait page. If it's not obvious,
-  mock the same pages in both shapes and show them side by side.
+- **Binding, orientation and size.** Ask directly. These come before layout
+  because they change every page. If they're unsure, recommend from the
+  photos (mostly landscape photos float in white on a portrait page) and
+  offer to mock a few pages in each option side by side, if they'd like to
+  see them before deciding. book-tools' cover code is for Mixam's
+  hardcover. For another binding, ask them to download Mixam's template for
+  it and adapt the cover from that.
 - **Where the photos are.** Set `PHOTO_ROOT` and `SEARCH` in `book.py`.
   Search every folder their photos live in, not just the first one.
 - **Taste calls that change from book to book.** Ask about these. Don't

@@ -6,7 +6,7 @@ Read before changing anything, update after every session.
 ## Settled
 
 - Purpose and reader:
-- Printer, binding, trim size:
+- Binding, orientation, size (Mixam):
 - Photo folders:
 - Page types, captions, headings:
 - Facing-page rules (default: sections open left, pairs face, blanks only at

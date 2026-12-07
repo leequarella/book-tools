@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # ---- settings (decide these with the person before laying out pages) ------
 TITLE = "Untitled"            # placeholder until the person gives one
 VERSION = "v1"                # printed small on the colophon; bump per printing
-TRIM_W, TRIM_H = 11.0, 8.5    # inches; pick the shape from the photos
+TRIM_W, TRIM_H = 11.0, 8.5    # inches; from the interview
 BLEED = 0.125                 # Mixam interior bleed
 SAFE = 0.5                    # keep photos and text this far inside the trim
 GUTTER = 0.5                  # Mixam's quiet area at the binding
