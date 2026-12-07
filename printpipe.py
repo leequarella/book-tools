@@ -5,7 +5,9 @@ one HTML document per page and calls these functions to render it, assemble
 review spreads, check the book, and write the files a printer takes. See
 GUIDE.md for how a book is built with them.
 """
-import glob, hashlib, json, os, re, shutil, subprocess, tempfile
+import glob, hashlib, json, os, pathlib, re, shutil, subprocess, tempfile
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 from PIL import Image, ImageChops, ImageCms, ImageDraw, ImageStat
 
 CSS_PX = 96  # Chrome lays out at 96 px per inch.
@@ -14,6 +16,15 @@ PPI_FLOOR = 200  # Below this a photo starts to look soft on paper at reading di
 _CHROME_PATHS = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    *(os.path.join(os.environ[v], *rest) for v, *rest in (
+        ("PROGRAMFILES", "Google", "Chrome", "Application", "chrome.exe"),
+        ("PROGRAMFILES(X86)", "Google", "Chrome", "Application", "chrome.exe"),
+        ("LOCALAPPDATA", "Google", "Chrome", "Application", "chrome.exe"),
+        # Edge is Chromium and ships with every Windows install, so it's the
+        # fallback there. It takes the same headless flags.
+        ("PROGRAMFILES(X86)", "Microsoft", "Edge", "Application", "msedge.exe"),
+        ("PROGRAMFILES", "Microsoft", "Edge", "Application", "msedge.exe"),
+    ) if os.environ.get(v)),
     "google-chrome", "chromium", "chromium-browser",
 ]
 
@@ -28,8 +39,19 @@ def chrome():
             return p
         if not os.path.isabs(p) and shutil.which(p):
             return shutil.which(p)
-    raise SystemExit("No Chrome or Chromium found. Install Google Chrome, or set "
+    raise SystemExit("No Chrome, Chromium or Edge found. Install Google Chrome, or set "
                      "BOOK_TOOLS_CHROME to the browser binary. `python3 -m booktools doctor` checks this.")
+
+
+def uri(path):
+    """A file:// URL for a local path, for <img src> and CSS url() in page
+    HTML. Built by hand ("file://" + path) it breaks on Windows paths and on
+    folder names with spaces or apostrophes."""
+    return pathlib.Path(path).resolve().as_uri()
+
+
+def _path(url):
+    return url2pathname(urlparse(url).path)
 
 
 def _srgb():
@@ -77,7 +99,7 @@ def render(src_html, out_jpg, w_in, h_in, scale=1, quality=95, dpi=None):
     subprocess.run([chrome(), "--headless=new", "--disable-gpu", "--hide-scrollbars",
                     "--allow-file-access-from-files", f"--force-device-scale-factor={scale}",
                     f"--window-size={round(w_in * CSS_PX)},{round(h_in * CSS_PX)}",
-                    f"--screenshot={png}", "file://" + f.name],
+                    f"--screenshot={png}", uri(f.name)],
                    check=True, capture_output=True)
     im = Image.open(png).convert("RGB")
     size = (round(w_in * CSS_PX * scale), round(h_in * CSS_PX * scale))
@@ -92,7 +114,7 @@ def render(src_html, out_jpg, w_in, h_in, scale=1, quality=95, dpi=None):
 
 def cache_key(src_html):
     """A page renders again only when its HTML or a photo it uses changes."""
-    photos = re.findall(r'(?:src="|url\(")file://([^"]+)"', src_html)
+    photos = [_path(u) for u in re.findall(r"""(?:src=|url\()["']?(file:[^"')]+)""", src_html)]
     return hashlib.sha1((src_html + "".join(str(os.path.getmtime(p)) for p in photos))
                         .encode()).hexdigest()[:16]
 

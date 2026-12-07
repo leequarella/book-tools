@@ -78,11 +78,11 @@ def page_html(row, number):
     body = ""
     lay = row["layout"]
     if lay == "full":
-        body = f'<div style="position:absolute;inset:0;background:url(\'file://{photo(row["frame"])}\') center/cover"></div>'
+        body = f'<div style="position:absolute;inset:0;background:url(\'{printpipe.uri(photo(row["frame"]))}\') center/cover"></div>'
     elif lay == "fit":
         cap = html.escape(row.get("caption") or "")
         body = (f'<div style="position:absolute;top:{BLEED + SAFE}in;bottom:{BLEED + SAFE + (0.4 if cap else 0)}in;'
-                f'left:{left_m}in;right:{right_m}in;background:url(\'file://{photo(row["frame"])}\') center/contain no-repeat"></div>'
+                f'left:{left_m}in;right:{right_m}in;background:url(\'{printpipe.uri(photo(row["frame"]))}\') center/contain no-repeat"></div>'
                 + (f'<div class="cap" style="position:absolute;bottom:{BLEED + SAFE}in;left:{left_m}in;right:{right_m}in">{cap}</div>'
                    if cap else ""))
     elif lay == "text":
@@ -92,8 +92,8 @@ def page_html(row, number):
     return f"""<!doctype html><meta charset=utf-8><style>
 * {{ margin:0; padding:0; box-sizing:border-box; }}
 html, body {{ width:{PAGE_W}in; height:{PAGE_H}in; background:{PAPER}; position:relative; overflow:hidden; }}
-.cap {{ font: 9pt "Avenir Next", "Helvetica Neue", sans-serif; color:{INK}; text-align:center; }}
-.text {{ font: 20pt "Hoefler Text", Georgia, serif; color:{INK}; }}
+.cap {{ font: 9pt "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif; color:{INK}; text-align:center; }}
+.text {{ font: 20pt "Hoefler Text", Georgia, "Times New Roman", serif; color:{INK}; }}
 </style>{body}"""
 
 
@@ -152,14 +152,14 @@ def cover_html():
         out = os.path.join(BUILD, f"cover_{frame}.jpg")
         printpipe.extend_bleed(src, out, extra, extra)
         return (f'<div style="position:absolute;top:0;left:{x}in;width:{panel + COVER_BLEED}in;height:{h}in;'
-                f'background:url(\'file://{out}\') center/cover"></div>')
+                f'background:url(\'{printpipe.uri(out)}\') center/cover"></div>')
 
     return w, h, f"""<!doctype html><meta charset=utf-8><style>
 * {{ margin:0; padding:0; box-sizing:border-box; }}
 html, body {{ width:{w}in; height:{h}in; background:{PAPER}; position:relative; }}
 .spine {{ position:absolute; top:0; left:{COVER_BLEED + panel}in; width:{SPINE}in; height:{h}in; display:flex;
           align-items:center; justify-content:center; }}
-.spine span {{ writing-mode:vertical-rl; font: 9pt "Avenir Next", sans-serif; letter-spacing:.3em;
+.spine span {{ writing-mode:vertical-rl; font: 9pt "Avenir Next", "Segoe UI", Arial, sans-serif; letter-spacing:.3em;
                text-transform:uppercase; color:{INK}; }}
 </style>{side(COVER_BACK, 0)}{side(COVER_FRONT, COVER_BLEED + panel + SPINE)}
 <div class="spine"><span>{html.escape(TITLE)}</span></div>"""
@@ -202,7 +202,7 @@ def main():
         changed = printpipe.changed_since_upload(files, HERE)
         print("print files:", *files, sep="\n  ")
         print("changed since last upload:", *(changed or ["nothing"]), sep="\n  ")
-    print(f"review: file://{PREVIEW}/_all_spreads.jpg")
+    print("review:", printpipe.uri(os.path.join(PREVIEW, "_all_spreads.jpg")))
     for p in problems:
         print("CHECK:", p)
 

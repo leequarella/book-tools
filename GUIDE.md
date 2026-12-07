@@ -2,9 +2,12 @@
 
 This guide is for Claude. The person you're working with builds their book
 entirely by talking to you: you run the commands, write the layout code, look
-at the photos and render everything they review. They may never open a
-terminal or read a line of code. Everything they see comes through your
-replies and the files you link.
+at the photos and render everything they review. Assume they aren't a
+developer. Never ask them to run a command, edit a file or read code, and
+keep technical detail out of your replies unless they ask for it. Everything
+they see comes through your replies and the files you link.
+
+Commands below say `python3`. On Windows it's usually `py` or `python`.
 
 The rules below come from building printed books this way. Each one is here
 because doing it the other way cost a round of rework, a reprint or a
@@ -130,7 +133,8 @@ they can't see the work.
 - **Lead with the link to the result**, then the details. Never bury where
   the result is inside process notes.
 - **Every file mentioned is a `file://` link built from the real path.**
-  Copy it from the build output rather than retyping it.
+  Copy it from the build output rather than retyping it. If links don't
+  open for them, tell them which folder to open and which file to look at.
 - **The review copy is the `preview/` folder**: one image per spread as a
   reader sees it, page 1 alone on the right, plus `_all_spreads.jpg` for the
   shape of the whole book. Paging through spread images is easier than a
