@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "book-tools"
+version = "0.1.0"
+description = "Build printed photo books by talking to Claude."
+requires-python = ">=3.9"
+dependencies = ["Pillow>=10.1"]
+
+[tool.setuptools]
+py-modules = ["printpipe", "bookphotos", "booktools"]

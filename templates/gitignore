@@ -1,0 +1,11 @@
+# Photos and build output stay out of git: photos come back from the
+# library through photos/manifest.tsv, and builds from the code.
+# Book-only edits (photos/pins.txt) need a backup outside git.
+photos/*
+!photos/manifest.tsv
+!photos/pins.txt
+build/
+preview/
+archive/**/*.pdf
+__pycache__/
+.DS_Store
