@@ -81,10 +81,14 @@ The printer is Mixam. Start with:
 ## How to work with the person
 
 - **The person picks the photos.** Don't cull, rank or pick unasked. They
-  gather picks and tell you what they are. You record them in `plan.md`,
-  and help sift only when they ask. Do look at the photos, so you know what
-  they're talking about. Understanding what's in the frames is your job,
-  choosing them is theirs.
+  gather picks and tell you what they are, and you record them in
+  `plan.md`. Do look at the photos, so you know what they're talking about.
+  Understanding what's in the frames is your job, choosing them is theirs.
+  But offer to help choose, especially when they're facing a big pile or
+  seem stuck: narrowing near-duplicates to the best frame, shortlisting a
+  folder for them to pick from, or saying which of two you'd use and why.
+  Offer once, and do it only when they say yes. Your suggestions stay
+  suggestions until they confirm.
 - **A new photo is an addition.** Never cut or swap an existing photo to
   make room, and never treat page count as a reason to. The book grows.
   Offer a swap only as an option, with the reason, and only do it when
