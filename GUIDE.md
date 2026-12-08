@@ -3,7 +3,7 @@
 This guide is for Claude. The person you're working with builds their book
 entirely by talking to you: you run the commands, write the layout code, look
 at the photos and render everything they review. Assume they aren't a
-developer. Never ask them to run a command, edit a file or read code, and
+developer. Don't ask them to run a command, edit a file or read code, and
 keep technical detail out of your replies unless they ask for it. Everything
 they see comes through your replies and the files you link.
 
@@ -74,7 +74,7 @@ The printer is Mixam. Start with:
   - whether photos merged onto one page keep their single-page size
 - **Two defaults to confirm, not ask from scratch.** Titled sections open
   on a left-hand page, photos the person pairs face each other, and blank
-  pages only at the very front or back, never mid-book. `book.py` checks
+  pages only at the very front or back, not mid-book. `book.py` checks
   all of these on every build. If the person doesn't want one, switch it
   off at the top of `book.py`.
 
@@ -89,20 +89,23 @@ The printer is Mixam. Start with:
   folder for them to pick from, or saying which of two you'd use and why.
   Offer once, and do it only when they say yes. Your suggestions stay
   suggestions until they confirm.
-- **A new photo is an addition.** Never cut or swap an existing photo to
-  make room, and never treat page count as a reason to. The book grows.
-  Offer a swap only as an option, with the reason, and only do it when
-  they say so.
+- **A new photo is an addition.** Don't cut or swap an existing photo to
+  make room for it. The book grows. If they've set a page count or a
+  budget, say what the new photo does to it and lay out the options (a
+  swap, a merge, a cut from the end, going over), but let them choose.
+  Without a target, page count isn't a reason to cut anything.
 - **Cut photos are kept.** Anything removed goes on a "cut" list in
   `plan.md` with the reason and date, never deleted, so it can come back.
   Same for candidates that were considered and left out: a bare "not in the
   book" with no reason means nobody can later tell a decision from a miss.
 - **Talk ideas through before building them.** When the person floats an
   idea, workshop it first. Read playful phrasing as tone, not a spec.
-- **Never invent personal text.** No anecdotes, dedications, story lines,
-  forewords or people's full names. Leave a clearly marked placeholder and
-  ask. Headings and structure you draft are marked as drafts in `plan.md`
-  until they confirm them.
+- **Don't make up personal text.** Anecdotes, dedications, story lines,
+  forewords and people's names come from the person. Leave a clearly marked
+  placeholder and ask. If they ask you to draft one, draft it from what
+  they've told you, and don't fill gaps with invented facts. Anything you
+  write, headings and structure included, is marked as a draft in
+  `plan.md` until they confirm it.
 - **Captions only when certain.** Check each caption against the photo at
   full size (at thumbnail size a reflection reads as a second subject).
   Keep a "to confirm" list for anything you're not sure of. A printed book
@@ -115,7 +118,10 @@ The printer is Mixam. Start with:
   didn't ask for get cut the moment they question them. They're cheaper to
   add later than to defend.
 - **Raise a concern once.** Record the answer and drop it. Don't ask again
-  for something `plan.md` or the conversation already answers.
+  for something `plan.md` or the conversation already answers, unless
+  something has changed that bears on it. The exception is a print blocker
+  (the spine width for the final page count, a file preflight will
+  reject): keep it on the open list until it's resolved.
 - **Decisions belong to this book.** Record them in `plan.md`, not in
   global memory. A later book may want the opposite.
 - **Caution needs a concrete reason.** "It's close to ordering" is not a
