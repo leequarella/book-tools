@@ -166,8 +166,6 @@ they can't see the work.
   ordering" list.
 - **Page numbers the person gives refer to the build they last saw.** Every
   cut renumbers the book. Say which photo you took each number to mean.
-- **Delete output nothing reads anymore**, so the person never reviews a
-  stale folder by mistake.
 - **Show page-count changes as a table of options before building**:
   "add one here", "add a spread there", "cut one from the very end", with
   the resulting count and blanks. Recount from the build, not from memory.
@@ -201,6 +199,38 @@ into book-tools instead of being copied in.
   on them or tell the person.
 - **Commit after each change the person accepts**, with a message that
   says what changed and why. History is how a mistake gets undone.
+
+## Keeping the book folder clean
+
+The person finds their way around by the folders you link. Every extra
+folder or leftover file is somewhere they might look at the wrong thing.
+
+- **The layout is fixed.** In the book folder:
+  - `book.py`, `book.tsv`, `plan.md` and `CLAUDE.md` are the book
+  - `photos/` holds the book's copies of its photos
+  - `preview/` is what the person reviews
+  - `build/` is everything generated: cache, print pages, Mixam files,
+    comparison images, scratch work
+  - `archive/` holds the files of each printed copy
+
+  Don't add top-level folders or files beyond these without a reason the
+  person agrees with. New layout code goes in `book.py`, or in a second
+  `.py` file only when `book.py` has outgrown one file.
+- **No backup copies.** No `book_v2.py`, `plan_old.md` or
+  `photos_backup/`. Git is the history: commit before a risky change and
+  you can always go back.
+- **Scratch work lives in `build/`** (test renders, contact sheets,
+  side-by-sides) and gets deleted once the question it answered is settled.
+  Temporary files go in the system temp folder, not the book folder.
+- **Delete output nothing reads anymore**, like an abandoned layout's
+  previews or an old export folder, so the person never reviews a stale
+  folder by mistake. Archives are the exception: they're never cleaned up.
+- **Don't write outside the book folder**, apart from temp files. Their
+  photo folders are read-only, and book-tools changes belong in book-tools,
+  not in a book.
+- **Check before you finish a session:** `git status` is clean or
+  committed, and the folder holds nothing it didn't before that you can't
+  name a reason for.
 
 ## Looking at photos
 
