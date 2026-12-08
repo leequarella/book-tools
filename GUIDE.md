@@ -131,9 +131,13 @@ The printer is Mixam. Start with:
 - **Big photo searches** (finding an alternate frame among thousands) go to
   a background agent working from contact sheets, writing results to a file
   as it goes. Only the shortlist gets viewed one by one.
-- **Moving or renaming the person's files**: show the destination folder
-  tree first and get a yes. Never move originals into the book folder.
-  `photos/` holds copies.
+- **The person's photos are read-only.** Never edit, overwrite, move,
+  rename or delete a file in their photo folders, and never write anything
+  into them. They are the originals, and the only copies some people have.
+  Everything the book needs is copied into the book folder: the sync puts
+  copies in `photos/`. Anything you change about a photo for the book (a
+  crop, a colour fix, a retouch) is made on a copy in `photos/` and listed
+  in `photos/pins.txt`, so the sync keeps it.
 
 ## Reporting back
 
@@ -188,7 +192,8 @@ into book-tools instead of being copied in.
   copies in a newer export of the same photo, matched by capture time. It
   never swaps in a different photo because a file number matches, since
   camera numbers repeat. A book-only version of a photo (a special crop)
-  goes in `photos/` and is listed in `photos/pins.txt`.
+  goes in `photos/` and is listed in `photos/pins.txt`, never back into
+  their library.
 - **Photo ids must be unique.** If a number matches more than one photo,
   ask which one they mean, and use a longer piece of the filename as its id.
 - **Every build runs the checks**: page sides, ppi under 200 at printed
