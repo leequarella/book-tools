@@ -5,7 +5,10 @@ photos/*
 !photos/manifest.tsv
 !photos/pins.txt
 build/
+cache/
+tmp/
 preview/
+final/
 archive/**/*.pdf
 __pycache__/
 .DS_Store

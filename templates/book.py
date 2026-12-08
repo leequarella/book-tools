@@ -45,11 +45,14 @@ BLANKS_ONLY_AT_ENDS = True
 # --------------------------------------------------------------------------
 
 PAGE_W, PAGE_H = TRIM_W + 2 * BLEED, TRIM_H + 2 * BLEED
-BUILD = os.path.join(HERE, "build")
-CACHE = os.path.join(BUILD, "cache")
-PREVIEW = os.path.join(HERE, "preview")
+# The folder layout (GUIDE.md, "Keeping the book folder clean"). Each
+# folder has one lifetime, so what's safe to delete is never a judgment call.
+PREVIEW = os.path.join(HERE, "preview")  # what the person reviews; rebuilt
+FINAL = os.path.join(HERE, "final")      # exactly the files to upload; rebuilt
+BUILD = os.path.join(HERE, "build")      # in-between files; rebuilt
+CACHE = os.path.join(HERE, "cache")      # page renders; safe to delete, slow to refill
+TMP = os.path.join(HERE, "tmp")          # scratch; empty at the end of a session
 PRINT = os.path.join(BUILD, "print")
-MIXAM = os.path.join(BUILD, "mixam")
 
 
 def read_pages():
@@ -169,13 +172,13 @@ def build_cover():
     if SPINE is None:
         sys.exit("SPINE is not set. Ask the person for the spine width Mixam's order page shows "
                  "for the final page count and paper, then set it at the top of book.py.")
-    os.makedirs(MIXAM, exist_ok=True)
+    os.makedirs(FINAL, exist_ok=True)
     w, h, src = cover_html()
     jpg = os.path.join(BUILD, "cover.jpg")
     printpipe.render(src, jpg, w, h, DPI / printpipe.CSS_PX, quality=95, dpi=DPI)
     printpipe.render(src, os.path.join(PREVIEW, "_cover.jpg"), w, h, 1)
-    printpipe.mixam_cover_split(jpg, MIXAM, DPI, TRIM_W, COVER_BLEED, HINGE, SPINE, h)
-    return [e for f in glob.glob(os.path.join(MIXAM, "cover_*.jpg")) for e in printpipe.check_edges(f)]
+    jpgs = printpipe.mixam_cover_split(jpg, FINAL, DPI, TRIM_W, COVER_BLEED, HINGE, SPINE, h, work_dir=BUILD)
+    return [e for f in jpgs for e in printpipe.check_edges(f)]
 
 
 def main():
@@ -192,16 +195,22 @@ def main():
     if "--print" in sys.argv:
         prints = render_pages(rows, DPI / printpipe.CSS_PX, PRINT, 95)
         problems += printpipe.check_print_against_preview(zip(prints, pages))
-        os.makedirs(MIXAM, exist_ok=True)
-        body = os.path.join(MIXAM, "body.pdf")
+        os.makedirs(FINAL, exist_ok=True)
+        body = os.path.join(FINAL, "body.pdf")
         pad = printpipe.mixam_body(prints, body, PAGE_W, PAGE_H, DPI, BLEED)
         if pad:
             problems.append(f"body padded with {pad} blank page(s) at the end")
         problems += build_cover()
-        files = [body] + sorted(glob.glob(os.path.join(MIXAM, "cover_*.pdf")))
+        files = [body] + sorted(glob.glob(os.path.join(FINAL, "cover_*.pdf")))
+        extra = set(glob.glob(os.path.join(FINAL, "*"))) - set(files)
+        if extra:
+            problems.append("final/ holds files that aren't uploads: " + ", ".join(sorted(os.path.basename(f) for f in extra)))
         changed = printpipe.changed_since_upload(files, HERE)
         print("print files:", *files, sep="\n  ")
         print("changed since last upload:", *(changed or ["nothing"]), sep="\n  ")
+    leftover = os.listdir(TMP) if os.path.isdir(TMP) else []
+    if leftover:
+        problems.append(f"tmp/ holds {len(leftover)} file(s): delete them once what they were for is settled")
     print("review:", printpipe.uri(os.path.join(PREVIEW, "_all_spreads.jpg")))
     for p in problems:
         print("CHECK:", p)

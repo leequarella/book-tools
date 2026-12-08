@@ -205,25 +205,34 @@ into book-tools instead of being copied in.
 The person finds their way around by the folders you link. Every extra
 folder or leftover file is somewhere they might look at the wrong thing.
 
-- **The layout is fixed.** In the book folder:
-  - `book.py`, `book.tsv`, `plan.md` and `CLAUDE.md` are the book
-  - `photos/` holds the book's copies of its photos
-  - `preview/` is what the person reviews
-  - `build/` is everything generated: cache, print pages, Mixam files,
-    comparison images, scratch work
-  - `archive/` holds the files of each printed copy
+- **The layout is fixed.** Each folder has one job and one lifetime, so
+  where a file goes and whether it's safe to delete is never a judgment
+  call:
 
-  Don't add top-level folders or files beyond these without a reason the
-  person agrees with. New layout code goes in `book.py`, or in a second
-  `.py` file only when `book.py` has outgrown one file.
+  | Folder | Holds | Lifetime |
+  |---|---|---|
+  | `photos/` | the book's copies of its photos | kept |
+  | `preview/` | what the person reviews: spreads, overview, cover | rebuilt every build |
+  | `final/` | exactly the files to upload to Mixam, nothing else | rebuilt by `--print` |
+  | `build/` | in-between files: 300 dpi pages, cover renders | rebuilt every build |
+  | `cache/` | rendered pages | safe to delete, the next build is slow |
+  | `tmp/` | scratch: comparisons, contact sheets, test renders | empty by the end of a session |
+  | `archive/` | the files of each printed copy | never touched |
+
+  At the top level: `book.py`, `book.tsv`, `plan.md`, `CLAUDE.md` and
+  `uploaded.json` (what was last uploaded). Don't add folders or files
+  beyond these without a reason the person agrees with. If you can't say
+  which folder something belongs in, it belongs in `tmp/`. New layout code
+  goes in `book.py`, or in a second `.py` file only when `book.py` has
+  outgrown one file.
 - **No backup copies.** No `book_v2.py`, `plan_old.md` or
   `photos_backup/`. Git is the history: commit before a risky change and
   you can always go back.
-- **Scratch work lives in `build/`** (test renders, contact sheets,
-  side-by-sides) and gets deleted once the question it answered is settled.
-  Temporary files go in the system temp folder, not the book folder.
+- **Scratch work goes in `tmp/`** and gets deleted once the question it
+  answered is settled. The build flags a `tmp/` that isn't empty, and
+  anything in `final/` that isn't an upload.
 - **Delete output nothing reads anymore**, like an abandoned layout's
-  previews or an old export folder, so the person never reviews a stale
+  files, so the person never reviews a stale
   folder by mistake. Archives are the exception: they're never cleaned up.
 - **Don't write outside the book folder**, apart from temp files. Their
   photo folders are read-only, and book-tools changes belong in book-tools,
@@ -321,13 +330,13 @@ Before saying the files are ready:
    while you check resolution, captions, leftover placeholders and the
    printer's rules. Report the reviewer's suggestions that go against the
    person's decisions as "passing these on, not pushing them".
-5. Tell the person exactly which files to upload. The build prints which
-   files changed since the last upload. "Replace only the body PDF" beats
-   "upload all four".
+5. Tell the person exactly which files in `final/` to upload. The build
+   prints which files changed since the last upload. "Replace only the body
+   PDF" beats "upload all four". Once they've uploaded, run
+   `printpipe.record_upload(files, book_dir)` so the next round knows.
 6. Expect a preflight round or two. Have the person paste Mixam's message.
    Check which uploaded file it refers to before fixing anything.
-7. When they say it's ordered: `printpipe.record_upload(files, book_dir)`,
-   copy the uploaded files, `book.tsv`, `book.py` and Mixam's proof into
+7. When they say it's ordered, copy the uploaded files, `book.tsv`, `book.py` and Mixam's proof into
    `archive/<what>_<date>/` and never touch them again. Bump `VERSION` for
    any later printing, and print it small on the colophon so a physical copy
    can be matched to its files.

@@ -353,18 +353,19 @@ def mixam_body(pages, out_pdf, page_w, page_h, dpi, bleed=0.125, pad_at="end"):
     neither happens. Returns the number of blanks added."""
     pad = -len(pages) % MIXAM_STEP
     body = list(pages)
-    if pad:
-        blank = os.path.join(os.path.dirname(out_pdf), "blank.jpg")
-        w, h = Image.open(pages[0]).size
-        Image.new("RGB", (w, h), "white").save(blank, quality=95, dpi=(dpi, dpi), icc_profile=SRGB)
-        body = [blank] * pad + body if pad_at == "front" else body + [blank] * pad
-    write_pdf(body, out_pdf, (page_w, page_h),
-              bleed=(bleed, bleed, bleed, bleed) if bleed else None)
+    with tempfile.TemporaryDirectory() as d:
+        if pad:
+            blank = os.path.join(d, "blank.jpg")
+            w, h = Image.open(pages[0]).size
+            Image.new("RGB", (w, h), "white").save(blank, quality=95, dpi=(dpi, dpi), icc_profile=SRGB)
+            body = [blank] * pad + body if pad_at == "front" else body + [blank] * pad
+        write_pdf(body, out_pdf, (page_w, page_h),
+                  bleed=(bleed, bleed, bleed, bleed) if bleed else None)
     return pad
 
 
 def mixam_cover_split(cover_jpg, out_dir, dpi, trim_w, cb, hinge, spine, cover_h,
-                      back_fill="mirror", front_fill="mirror", trim_boxes=True):
+                      back_fill="mirror", front_fill="mirror", trim_boxes=True, work_dir=None):
     """Mixam's order page takes a hardcover's cover as three files, not a
     spread (a spread upload lands in the front slot): front and back each
     trim + cb bleed all round, with the hinge and part of the spine inside
@@ -373,15 +374,21 @@ def mixam_cover_split(cover_jpg, out_dir, dpi, trim_w, cb, hinge, spine, cover_h
     The spine-side bleed past the hinge would carry the spine's lettering
     twice, so it's filled with the panel's own background: "mirror" to
     reflect the panel, or an (r, g, b) colour. Mirror is the safe choice for
-    a photo: a plain colour next to a photo gets flagged as bleed too short."""
+    a photo: a plain colour next to a photo gets flagged as bleed too short.
+
+    The three PDFs go in out_dir. The JPEGs they're made from go in work_dir
+    (out_dir if not given), so the upload folder can hold only the uploads.
+    Returns the JPEG paths, for check_edges."""
     im = Image.open(cover_jpg)
     px = lambda v: round(v * dpi)
     panel = trim_w + hinge
+    jpgs = []
     parts = {"back": (0, trim_w + 2 * cb, back_fill),
              "front": (cb + panel + spine + hinge - cb, trim_w + 2 * cb, front_fill),
              "spine": (cb + panel, spine, None)}
     for name, (x, width, fill) in parts.items():
-        part = os.path.join(out_dir, f"cover_{name}.jpg")
+        part = os.path.join(work_dir or out_dir, f"cover_{name}.jpg")
+        jpgs.append(part)
         piece = im.crop((px(x), 0, px(x) + px(width), im.height))
         over = px(cb - hinge)
         if fill == "mirror":
@@ -398,6 +405,7 @@ def mixam_cover_split(cover_jpg, out_dir, dpi, trim_w, cb, hinge, spine, cover_h
         if trim_boxes:
             box = (0, cb, 0, cb) if name == "spine" else (cb, cb, cb, cb)
         write_pdf([part], os.path.join(out_dir, f"cover_{name}.pdf"), (width, cover_h), bleed=box)
+    return jpgs
 
 
 def check_edges(jpg, tolerance=40):
