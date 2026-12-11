@@ -3,42 +3,59 @@
     python3 -m booktools picker <book folder> <items.tsv>
 
 Picking from contact sheets means typing frame numbers into a chat, which is
-slow and easy to get wrong. The picker shows the same photos as a page the
-person clicks through instead, and saves every click straight into the book
-folder, so Claude reads their decisions from a file.
+slow and easy to get wrong. The picker shows the photos as a page the person
+clicks through instead, and saves every click straight into the book folder,
+so Claude reads their decisions from a file.
 
-items.tsv (tab-separated, with a header) lists what to show, in order:
+It works on moments, not frames. A moment is one tile: one thing that
+happened, shown by its best frame. Choosing which moments go in the book and
+choosing which frame shows each one are separate jobs, and mixing them makes
+the person judge near-identical frames before they've seen the big picture.
+So a tile from a burst carries a small stack count, and the person opens the
+stack only when they want a different frame.
 
-    id       unique id for the photo (required)
+items.tsv (tab-separated, with a header) lists every frame, in order:
+
+    id       unique id for the frame (required)
     path     the photo file (required). Read-only: the picker never writes
              next to it, so it can point into the person's library.
-    group    optional: photos with the same group sit together in one row
-             (a burst, an event)
-    section  optional: a chapter for navigation (a month, a trip)
-    suggest  optional: keep or skip, Claude's suggestion. It is shown as a
-             suggestion until the person confirms or flips it.
-    note     optional: a few words on the photo or group, shown beside it
+    section  optional: a chapter for navigation (a month, a trip, a day)
+    moment   optional: frames with the same moment are one tile, the first
+             listed leading. Without this column every frame is its own tile.
+             A frame with a stack but no moment is an alternate: it appears
+             only when that stack is opened.
+    stack    optional: frames with the same stack are one burst. Opening the
+             stack from a tile shows all of them, to swap a frame in or add
+             one alongside (a moment may hold more than one frame).
+    suggest  optional: keep or skip, Claude's suggestion. It shows as a
+             suggestion until the person confirms or changes it. With no
+             suggestions at all, the picker is a plain grid to click through.
+    note     optional: a few words on the frame or moment, shown with it
 
-Decisions go to picks.tsv in the book folder, one line per click, newest
-last (id, decision, path, time). The last line for an id is the decision, so
-the file is never rewritten and an earlier answer is never lost. Closing the
-tab loses nothing. The "Done" button stops the picker, which ends the command,
-so Claude running it in the background hears when the person has finished.
+Decisions go to picks.tsv in the book folder, one line per frame decision,
+newest last (id, decision, path, time, moment). The last line for an id is
+the decision, so the file is never rewritten and an earlier answer is never
+lost. A swap is "keep this frame, skip that one". `moment` records which
+tile a frame taken from a stack belongs to. Closing the tab loses nothing.
+The "Done" button stops the picker, which ends the command, so Claude
+running it in the background hears when the person has finished.
 
 Thumbnails are cached in <book>/cache/picker/, safe to delete.
 """
-import csv, datetime, hashlib, html, io, json, os, sys, threading, webbrowser
+import csv, datetime, hashlib, html, json, os, sys, threading, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from PIL import Image, ImageOps
 
-SIZES = {"s": 420, "l": 2000}
+SIZES = {"s": 420, "m": 900, "l": 2000}
 DECISIONS = ("keep", "skip")
+FIELDS = ("id", "section", "moment", "stack", "suggest", "note")
 
 
 def read_items(path):
     with open(path, newline="", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f, delimiter="\t"))
+        reader = csv.DictReader(f, delimiter="\t")
+        rows, has_moment = list(reader), "moment" in (reader.fieldnames or [])
     items, seen = [], set()
     for n, r in enumerate(rows, 2):
         i, p = (r.get("id") or "").strip(), (r.get("path") or "").strip()
@@ -48,23 +65,29 @@ def read_items(path):
             sys.exit(f"{path} line {n}: id {i} appears twice. Ids must be unique.")
         seen.add(i)
         s = (r.get("suggest") or "").strip().lower()
+        stack = (r.get("stack") or "").strip()
+        moment = (r.get("moment") or "").strip()
+        if not has_moment:
+            moment = i            # no moment column: every frame is its own tile
+        elif not moment and not stack:
+            moment = i            # a lone frame with no moment still needs a tile
         items.append({"id": i, "path": os.path.expanduser(p),
-                      "group": (r.get("group") or "").strip() or i,
                       "section": (r.get("section") or "").strip(),
+                      "moment": moment, "stack": stack,
                       "suggest": s if s in DECISIONS else "",
                       "note": (r.get("note") or "").strip()})
     return items
 
 
 def read_picks(path):
-    """The latest decision per id."""
+    """The latest decision per id: {id: {"decision", "moment"}}."""
     picks = {}
     if os.path.exists(path):
         with open(path, newline="", encoding="utf-8") as f:
             for r in csv.DictReader(f, delimiter="\t"):
-                if r.get("decision") in DECISIONS or r.get("decision") == "undecided":
-                    picks[r["id"]] = r["decision"]
-    return {k: v for k, v in picks.items() if v in DECISIONS}
+                if r.get("decision") in DECISIONS + ("undecided",):
+                    picks[r["id"]] = {"decision": r["decision"], "moment": r.get("moment") or ""}
+    return {k: v for k, v in picks.items() if v["decision"] in DECISIONS}
 
 
 def thumb(item, size, cache):
@@ -97,7 +120,7 @@ def run(book, items_path, open_browser=True):
     lock = threading.Lock()
     if not os.path.exists(picks_path):
         with open(picks_path, "w", encoding="utf-8") as f:
-            f.write("id\tdecision\tpath\ttime\n")
+            f.write("id\tdecision\tpath\ttime\tmoment\n")
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -120,7 +143,7 @@ def run(book, items_path, open_browser=True):
             if u.path == "/data":
                 with lock:
                     picks = read_picks(picks_path)
-                data = [{k: i[k] for k in ("id", "group", "section", "suggest", "note")} for i in items]
+                data = [{k: i[k] for k in FIELDS} for i in items]
                 return self.send(json.dumps({"items": data, "picks": picks}).encode(), "application/json")
             if u.path == "/img":
                 item = by_id.get((q.get("id") or [""])[0])
@@ -140,9 +163,9 @@ def run(book, items_path, open_browser=True):
                 now = datetime.datetime.now().isoformat(timespec="seconds")
                 lines = []
                 for d in body.get("decisions", []):
-                    i, dec = d.get("id"), d.get("decision")
+                    i, dec, m = d.get("id"), d.get("decision"), (d.get("moment") or "").replace("\t", " ")
                     if i in by_id and dec in DECISIONS + ("undecided",):
-                        lines.append(f"{i}\t{dec}\t{by_id[i]['path']}\t{now}\n")
+                        lines.append(f"{i}\t{dec}\t{by_id[i]['path']}\t{now}\t{m}\n")
                 with lock:
                     with open(picks_path, "a", encoding="utf-8") as f:
                         f.writelines(lines)
@@ -155,7 +178,8 @@ def run(book, items_path, open_browser=True):
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    print(f"Picker running at {url}\n{len(items)} photos from {items_path}\n"
+    moments = len({i["moment"] for i in items if i["moment"]})
+    print(f"Picker running at {url}\n{len(items)} frames, {moments} tiles, from {items_path}\n"
           f"Decisions save to {picks_path}\nIt stops when the person clicks Done.", flush=True)
     if open_browser:
         webbrowser.open(url)
@@ -163,11 +187,24 @@ def run(book, items_path, open_browser=True):
         server.serve_forever()
     except KeyboardInterrupt:
         pass
-    picks = read_picks(picks_path)
-    kept = sum(1 for i in items if picks.get(i["id"]) == "keep")
-    skipped = sum(1 for i in items if picks.get(i["id"]) == "skip")
-    print(f"Picker stopped. Of {len(items)} photos: {kept} keep, {skipped} skip, "
-          f"{len(items) - kept - skipped} undecided. Decisions are in {picks_path}")
+    print("Picker stopped. " + summary(items, read_picks(picks_path)) + f" Decisions are in {picks_path}")
+
+
+def summary(items, picks):
+    """Tiles in and out, counted the way the page counts them."""
+    def eff(i):
+        return picks[i["id"]]["decision"] if i["id"] in picks else i["suggest"]
+    tiles = {}
+    for i in items:
+        if i["moment"]:
+            tiles.setdefault(i["moment"], [])
+    for i in items:
+        m = i["moment"] or (picks.get(i["id"], {}).get("moment") or "")
+        if m in tiles and eff(i) == "keep":
+            tiles[m].append(i["id"])
+    inn = sum(1 for v in tiles.values() if v)
+    frames = sum(len(v) for v in tiles.values())
+    return f"{inn} of {len(tiles)} tiles in the book, {frames} frames."
 
 
 PAGE = r"""<!DOCTYPE html>
@@ -193,210 +230,306 @@ select, .btn { background:var(--bg); color:var(--ink); border:1px solid var(--li
 .count { color:var(--dim); font-variant-numeric:tabular-nums }
 .spacer { flex:1 }
 main { padding:8px 16px 80px }
-.help { color:var(--dim); font-size:13px; padding:6px 0 10px }
-#list { display:flex; flex-wrap:wrap; gap:18px 22px; align-items:flex-start }
-/* Groups flow side by side, so a year of single shots isn't a year of rows. */
-.group { padding:8px 10px 10px; background:#ffffff08; border-radius:8px; min-width:0 }
-.gnote { color:var(--dim); font-size:12px; margin:0 0 6px; white-space:nowrap; overflow:hidden;
-         text-overflow:ellipsis; max-width:var(--w, 212px) }
-.gnote b { color:var(--ink); font-weight:500 }
-.tiles { display:flex; flex-wrap:wrap; gap:10px }
-.tile { position:relative; width:212px; height:212px; background:#111; border-radius:6px; cursor:pointer;
-        display:flex; align-items:center; justify-content:center; outline:3px solid transparent; outline-offset:2px }
-.tile img { max-width:100%; max-height:100%; display:block; border-radius:4px }
-.tile .err { color:var(--dim); font-size:12px; padding:10px; text-align:center; word-break:break-all }
-.tile.sug-keep { outline:2px dashed var(--sug) }
-.tile.keep { outline:3px solid var(--keep) }
+.help { color:var(--dim); font-size:13px; padding:6px 0 12px }
+.help b { color:var(--ink); font-weight:500 }
+h2 { font-size:14px; font-weight:600; color:var(--dim); margin:18px 0 8px; letter-spacing:.02em }
+.grid { display:flex; flex-wrap:wrap; gap:14px }
+.tile { position:relative; width:212px; cursor:pointer }
+.ph { position:relative; width:212px; height:212px; background:#111; border-radius:6px; display:flex;
+      align-items:center; justify-content:center; outline:3px solid transparent; outline-offset:2px }
+.ph img { max-width:100%; max-height:100%; display:block; border-radius:4px }
+.ph .pair { position:absolute; right:8px; top:8px; width:64px; height:64px; object-fit:cover;
+            border:2px solid var(--bg); border-radius:4px }
+.err { color:var(--dim); font-size:12px; padding:10px; text-align:center; word-break:break-all }
+.cap { color:var(--dim); font-size:12px; margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.tile.sug-keep .ph { outline:2px dashed var(--sug) }
+.tile.keep .ph { outline:3px solid var(--keep) }
 .tile.skip img { opacity:.22 }
 .tile.sug-skip img { opacity:.38 }
-.tile.focus { box-shadow:0 0 0 6px #fff3 }
+.tile.focus .ph { box-shadow:0 0 0 6px #fff3 }
 .badge { position:absolute; top:6px; left:6px; font-size:11px; font-weight:600; padding:2px 6px;
          border-radius:4px; background:#000a; z-index:1 }
 .badge:empty { display:none }
-.tile.skip .badge { color:var(--dim) }
 .tile.keep .badge { background:var(--keep); color:#10210f }
 .tile.sug-keep .badge { color:var(--sug) }
+.tile.skip .badge { color:var(--dim) }
+.stackbtn { position:absolute; left:6px; bottom:6px; background:#000c; color:#fff; border:1px solid #fff5;
+            border-radius:4px; font-size:12px; padding:2px 7px; cursor:pointer; z-index:1 }
+.stackbtn:hover { border-color:#fff }
 .zoom { position:absolute; right:6px; bottom:6px; background:#000a; color:#fff; border:0; border-radius:4px;
-        font-size:12px; padding:3px 7px; cursor:zoom-in; opacity:0 }
+        font-size:12px; padding:3px 7px; cursor:zoom-in; opacity:0; z-index:1 }
 .tile:hover .zoom, .tile.focus .zoom { opacity:1 }
-#big { position:fixed; inset:0; z-index:10; background:#000e; display:none; flex-direction:column;
-       align-items:center; justify-content:center; gap:10px; padding:16px }
+.overlay { position:fixed; inset:0; z-index:10; background:#000e; display:none; overflow:auto; padding:20px }
+.overlay.on { display:block }
+#big { display:none; flex-direction:column; align-items:center; justify-content:center; gap:10px }
 #big.on { display:flex }
-#big img { max-width:96vw; max-height:84vh; object-fit:contain; outline:4px solid transparent; outline-offset:3px }
+#big img { max-width:96vw; max-height:80vh; object-fit:contain; outline:4px solid transparent; outline-offset:3px }
 #big img.keep { outline-color:var(--keep) }
 #big img.sug-keep { outline:3px dashed var(--sug) }
-#big img.skip { opacity:.4 }
-#big .bar { color:var(--dim); font-size:14px; text-align:center }
-#big .bar b { color:var(--ink) }
+#big img.skip, #big img.sug-skip { opacity:.45 }
+#big .bar .btn { font-size:13px; padding:3px 10px; margin-left:6px }
+.bar { color:var(--dim); font-size:14px; text-align:center }
+.bar b { color:var(--ink) }
+#stack h3 { margin:0 0 4px; font-size:16px }
+#stack .sub { color:var(--dim); font-size:13px; margin:0 0 16px }
+#stack .frames { display:flex; flex-wrap:wrap; gap:16px }
+.fr { width:300px }
+.fr .ph { width:300px; height:300px; cursor:zoom-in }
+.fr.in .ph { outline:3px solid var(--keep) }
+.fr.other img { opacity:.5 }
+.fr .acts { display:flex; gap:6px; margin-top:6px; align-items:center; font-size:12px; color:var(--dim) }
+.fr .acts button { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:5px;
+                   padding:3px 9px; font:inherit; font-size:12px; cursor:pointer }
+.fr .acts button:hover { border-color:var(--dim) }
+.close { position:fixed; top:14px; right:20px; z-index:11; font-size:14px }
 .empty { color:var(--dim); padding:40px 0 }
 </style></head><body>
 <header>
   <h1>{{TITLE}}</h1>
   <select id="section"></select>
-  <div class="seg" id="filter">
-    <button data-f="all" class="on">All</button>
-    <button data-f="sug">Claude's picks</button>
-    <button data-f="notsug">Not Claude's picks</button>
-    <button data-f="undecided">Undecided</button>
-    <button data-f="kept">Kept</button>
-  </div>
-  <button class="btn" id="accept" title="Confirm Claude's suggestion on every undecided photo in this section">Accept Claude's picks here</button>
+  <div class="seg" id="view"></div>
+  <button class="btn" id="accept" title="Confirm Claude's suggestion on every tile you haven't decided in this section">Accept Claude's picks here</button>
   <span class="spacer"></span>
   <span class="count" id="count"></span>
   <button class="btn done" id="done">Done</button>
 </header>
 <main>
-  <div class="help">Click a photo to keep it, click again to skip it. Yellow dashed = Claude's suggestion, green = yours.
-  Keys: arrows move, <b>K</b> keep, <b>X</b> skip, <b>U</b> undo to undecided, <b>Space</b> or <b>Enter</b> big view, <b>Esc</b> close.</div>
+  <div class="help" id="help"></div>
   <div id="list"></div>
 </main>
-<div id="big"><img alt=""><div class="bar"></div></div>
+<div class="overlay" id="ov">
+  <button class="btn close" id="close">Close (Esc)</button>
+  <div id="big"><img alt=""><div class="bar"></div></div>
+  <div id="stack"></div>
+</div>
 <script>
-let items = [], picks = {}, section = "", filter = "all", focus = -1, shown = [], bigOn = false;
+let items = [], byId = {}, picks = {}, tiles = [], stacks = {}, hasSug = false;
+let section = "", view = "all", focus = -1, shown = [], mode = "", bigList = [], bigPos = 0, stackTile = null;
 const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
-function state(it) {
-  const d = picks[it.id];
-  if (d) return d;
-  return it.suggest ? "sug-" + it.suggest : "";
+function eff(it) { return picks[it.id] ? picks[it.id].decision : it.suggest; }
+// A tile's frames: its own rows, plus any stack alternate the person added to it.
+function framesOf(t) {
+  const extra = t.stack ? (stacks[t.stack] || []).filter(it => !it.moment && picks[it.id] && picks[it.id].moment === t.key) : [];
+  return t.rows.concat(extra);
 }
-function eff(it) { return picks[it.id] || it.suggest || ""; }
+function kept(t) { return framesOf(t).filter(it => eff(it) === "keep"); }
+function inBook(t) { return kept(t).length > 0; }
+function decided(t) { return framesOf(t).some(it => picks[it.id]); }
+function cover(t) { const k = kept(t); return k.length ? k : [t.rows[0]]; }
+function state(t) {
+  const i = inBook(t), d = decided(t);
+  if (i) return d ? "keep" : (hasSug ? "sug-keep" : "keep");
+  return d ? "skip" : (hasSug ? "sug-skip" : "");
+}
+function badge(t) {
+  const s = state(t);
+  return s === "keep" ? (kept(t).length > 1 ? `in ×${kept(t).length}` : "in") : s === "sug-keep" ? "Claude" : s === "skip" ? "out" : "";
+}
 
-function visible(it) {
-  if (section && it.section !== section) return false;
-  if (filter === "sug") return it.suggest === "keep";
-  if (filter === "notsug") return it.suggest !== "keep";
-  if (filter === "undecided") return !picks[it.id];
-  if (filter === "kept") return eff(it) === "keep";
+function visible(t) {
+  if (section && t.section !== section) return false;
+  if (view === "in") return inBook(t);
+  if (view === "out") return !inBook(t);
+  if (view === "undecided") return !decided(t);
   return true;
 }
 
 async function save(list) {
-  for (const d of list) { if (d.decision === "undecided") delete picks[d.id]; else picks[d.id] = d.decision; }
-  render(false);
+  for (const d of list) {
+    if (d.decision === "undecided") delete picks[d.id];
+    else picks[d.id] = {decision: d.decision, moment: d.moment || ""};
+  }
+  refresh();
   try {
-    const r = await fetch("/decide", {method:"POST", body: JSON.stringify({decisions: list})});
+    const r = await fetch("/decide", {method: "POST", body: JSON.stringify({decisions: list})});
     if (!r.ok) throw 0;
   } catch (e) { alert("Couldn't save that click. Is the picker still running?"); }
 }
 
-function toggle(it) { save([{id: it.id, decision: eff(it) === "keep" ? "skip" : "keep"}]); }
-
-function render(rebuild = true) {
-  const kept = items.filter(i => picks[i.id] === "keep").length;
-  const decided = Object.keys(picks).length;
-  $("#count").textContent = `${kept} kept · ${decided} of ${items.length} decided`;
-  if (!rebuild) {
-    document.querySelectorAll(".tile").forEach(t => {
-      const it = items[+t.dataset.i];
-      t.className = "tile " + state(it) + (+t.dataset.n === focus ? " focus" : "");
-      t.querySelector(".badge").textContent = badge(it);
-    });
-    if (bigOn) showBig(focus);
-    return;
+// In or out, as the person's own decision. Putting in a suggested moment
+// confirms Claude's frames for it; otherwise it takes the moment's lead frame.
+function setIn(t, on) {
+  if (on) {
+    if (inBook(t)) { if (!decided(t)) save(kept(t).map(it => ({id: it.id, decision: "keep", moment: t.key}))); }
+    else save([{id: t.rows[0].id, decision: "keep", moment: t.key}]);
+  } else if (inBook(t) || !decided(t)) {
+    const k = kept(t);
+    save((k.length ? k : [t.rows[0]]).map(it => ({id: it.id, decision: "skip", moment: t.key})));
   }
-  const list = $("#list"); list.innerHTML = ""; shown = [];
-  let g = null, row = null, grp = null, gcount = 0;
-  items.forEach((it, i) => {
-    if (!visible(it)) return;
-    if (it.group !== g) {
-      g = it.group;
-      const box = document.createElement("div"); box.className = "group";
-      if (it.note || it.group !== it.id) {
-        const p = document.createElement("p"); p.className = "gnote"; p.title = it.note;
-        p.innerHTML = `<b></b> <span></span>`;
-        p.querySelector("b").textContent = it.group;
-        p.querySelector("span").textContent = it.note ? "· " + it.note : "";
-        box.appendChild(p);
-      }
-      row = document.createElement("div"); row.className = "tiles";
-      box.appendChild(row); list.appendChild(box); grp = box; gcount = 0;
-    }
-    const n = shown.length; shown.push(i);
-    gcount++; grp.style.setProperty("--w", Math.min(gcount, 5) * 222 - 10 + "px");
-    const t = document.createElement("div");
-    t.className = "tile " + state(it); t.dataset.i = i; t.dataset.n = n; t.title = it.id;
-    t.innerHTML = `<span class="badge"></span><img loading="lazy" alt=""><button class="zoom">view</button>`;
-    t.querySelector(".badge").textContent = badge(it);
-    const img = t.querySelector("img");
-    img.src = "/img?s=s&id=" + encodeURIComponent(it.id);
-    img.onerror = () => { img.remove(); const e = document.createElement("div"); e.className = "err";
-                          e.textContent = "can't preview " + it.id; t.appendChild(e); };
-    t.onclick = e => { focus = n; if (e.target.classList.contains("zoom")) showBig(n); else toggle(it); };
-    row.appendChild(t);
-  });
-  if (!shown.length) list.innerHTML = `<p class="empty">Nothing here with this filter.</p>`;
-  focus = Math.min(focus, shown.length - 1);
+}
+// A click confirms a yellow suggestion first, so agreeing with Claude is
+// one click, not out-and-back-in. After that it flips in and out.
+function toggle(t) { setIn(t, state(t) === "sug-keep" ? true : !inBook(t)); }
+
+function img(it, size, cls) {
+  return `<img loading="lazy" alt="" ${cls ? `class="${cls}"` : ""} src="/img?s=${size}&id=${encodeURIComponent(it.id)}"
+          onerror="this.outerHTML='<div class=err>can\\'t preview ${esc(it.id)}</div>'">`;
 }
 
-function badge(it) {
-  const d = picks[it.id];
-  if (d === "keep") return "kept";
-  if (d === "skip") return "skipped";
-  return it.suggest === "keep" ? "Claude" : "";
+function tileHTML(t, n) {
+  const c = cover(t), sz = t.stack ? (stacks[t.stack] || []).length : 0;
+  return `<div class="tile ${state(t)}${n === focus ? " focus" : ""}" data-n="${n}" title="${esc(t.note || t.key)}">
+    <div class="ph"><span class="badge">${badge(t)}</span>${img(c[0], "s")}${c[1] ? img(c[1], "s", "pair") : ""}
+      ${sz > 1 ? `<button class="stackbtn" data-act="stack">stack of ${sz}</button>` : ""}
+      <button class="zoom" data-act="big">view</button></div>
+    <div class="cap">${esc(t.note)}</div></div>`;
+}
+
+function render() {
+  const list = $("#list"); shown = [];
+  let html = "", cur = null;
+  tiles.forEach((t, k) => {
+    if (!visible(t)) return;
+    if (!section && t.section !== cur) {
+      if (cur !== null) html += `</div>`;
+      cur = t.section; html += `<h2>${esc(cur || "")}</h2><div class="grid">`;
+    } else if (cur === null) { cur = t.section; html += `<div class="grid">`; }
+    html += tileHTML(t, shown.length); shown.push(k);
+  });
+  if (cur !== null) html += `</div>`;
+  list.innerHTML = shown.length ? html : `<p class="empty">Nothing here in this view.</p>`;
+  if (focus >= shown.length) focus = shown.length - 1;
+  counts();
+}
+
+// Re-draw tiles in place after a click, so the page doesn't jump.
+function refresh() {
+  document.querySelectorAll(".tile").forEach(el => {
+    const n = +el.dataset.n, t = tiles[shown[n]];
+    el.outerHTML = tileHTML(t, n);
+  });
+  counts();
+  if (mode === "stack") openStack(stackTile);
+  if (mode === "big") showBig();
+}
+
+function counts() {
+  const ts = tiles.filter(t => !section || t.section === section);
+  const inn = ts.filter(inBook), frames = inn.reduce((a, t) => a + kept(t).length, 0);
+  $("#count").textContent = `${inn.length} of ${ts.length} moments in · ${frames} photos` +
+    (hasSug ? ` · ${ts.filter(t => !decided(t)).length} not yet confirmed` : "");
 }
 
 function setFocus(n) {
   if (!shown.length) return;
   focus = Math.max(0, Math.min(shown.length - 1, n));
-  document.querySelectorAll(".tile.focus").forEach(t => t.classList.remove("focus"));
-  const t = document.querySelector(`.tile[data-n="${focus}"]`);
-  if (t) { t.classList.add("focus"); t.scrollIntoView({block: "nearest"}); }
-  if (bigOn) showBig(focus);
+  document.querySelectorAll(".tile.focus").forEach(el => el.classList.remove("focus"));
+  const el = document.querySelector(`.tile[data-n="${focus}"]`);
+  if (el) { el.classList.add("focus"); el.scrollIntoView({block: "nearest"}); }
 }
 
-function showBig(n) {
-  if (n < 0 || n >= shown.length) return;
-  bigOn = true; focus = n;
-  const it = items[shown[n]], img = $("#big img");
-  const want = "/img?s=l&id=" + encodeURIComponent(it.id);
-  if (img.getAttribute("src") !== want) img.src = want;
-  img.className = state(it);
-  const d = picks[it.id] ? picks[it.id] : (it.suggest ? "Claude suggests " + it.suggest : "undecided");
-  $("#big .bar").innerHTML = `<b></b> · <span></span><br><span class="nt"></span>`;
-  $("#big .bar b").textContent = `${n + 1} / ${shown.length}  ${it.id}`;
-  $("#big .bar span").textContent = d;
-  $("#big .bar .nt").textContent = it.note;
-  $("#big").classList.add("on");
+function openOverlay(m) { mode = m; $("#ov").classList.add("on"); $("#big").classList.toggle("on", m === "big");
+  $("#stack").style.display = m === "stack" ? "block" : "none"; }
+function closeOverlay() {
+  if (mode === "big" && stackTile) { openStack(stackTile); return; }   // back to the stack it came from
+  mode = ""; stackTile = null; $("#ov").classList.remove("on"); setFocus(focus);
 }
-function hideBig() { bigOn = false; $("#big").classList.remove("on"); setFocus(focus); }
+
+// Big view walks either the visible tiles (bigTiles set: K/X put the moment
+// in or out) or one stack's frames (bigTiles null: view only).
+let bigTiles = null;
+function bigFromTiles(n) { bigTiles = shown.map(k => tiles[k]); bigPos = n; stackTile = null; showBig(); }
+function showBig() {
+  openOverlay("big");
+  if (bigTiles) bigList = bigTiles.map(t => cover(t)[0]);
+  const it = bigList[bigPos]; if (!it) return;
+  const im = $("#big img"), want = "/img?s=l&id=" + encodeURIComponent(it.id);
+  if (im.getAttribute("src") !== want) im.src = want;
+  if (bigTiles) {
+    const t = bigTiles[bigPos], s = state(t);
+    im.className = s;
+    const label = {"keep": "in the book", "sug-keep": "Claude suggests in", "skip": "out", "sug-skip": "Claude suggests out"}[s] || "not decided";
+    $("#big .bar").innerHTML = `<b>${bigPos + 1} / ${bigList.length}</b> · ${esc(label)}
+      <button class="btn" data-b="in">In (K)</button> <button class="btn" data-b="out">Out (X)</button><br>${esc(t.note)}`;
+    focus = bigPos;
+  } else {
+    im.className = "";
+    const d = picks[it.id] ? picks[it.id].decision : (it.suggest ? "Claude suggests " + it.suggest : "undecided");
+    $("#big .bar").innerHTML = `<b>${bigPos + 1} / ${bigList.length} · ${esc(it.id)}</b> · ${esc(d)}<br>${esc(it.note)}`;
+  }
+}
+
+function openStack(t) {
+  stackTile = t; openOverlay("stack");
+  const frames = t.stack ? stacks[t.stack] : t.rows, mine = new Set(kept(t).map(it => it.id));
+  const owner = it => it.moment || (picks[it.id] && picks[it.id].moment) || "";
+  $("#stack").innerHTML = `<h3>${esc(t.note || t.key)}</h3>
+    <p class="sub">Green is in the book for this moment. <b>Use</b> swaps a frame in, <b>Add</b> puts it in alongside.
+    Frames marked with another moment belong to a different tile from the same burst. Click a photo to see it big.</p>
+    <div class="frames">${frames.map((it, k) => {
+      const isIn = mine.has(it.id), other = owner(it) && owner(it) !== t.key;
+      const sugg = it.suggest === "keep" && !picks[it.id] ? " · Claude's pick" : "";
+      const acts = other ? `<span>another moment</span>`
+        : isIn ? (mine.size > 1 ? `<button data-k="${k}" data-a="remove">Remove</button><span>in${sugg}</span>` : `<span>in${sugg}</span>`)
+        : `<button data-k="${k}" data-a="use">Use</button><button data-k="${k}" data-a="add">Add</button><span>${sugg}</span>`;
+      return `<div class="fr${isIn ? " in" : ""}${other ? " other" : ""}"><div class="ph" data-k="${k}">${img(it, "m")}</div>
+        <div class="acts">${acts}</div></div>`; }).join("")}</div>`;
+  $("#stack").onclick = e => {
+    const k = e.target.closest("[data-k]"); if (!k) return;
+    const it = frames[+k.dataset.k], a = e.target.dataset.a;
+    if (a === "use") save([{id: it.id, decision: "keep", moment: t.key},
+                           ...kept(t).filter(x => x.id !== it.id).map(x => ({id: x.id, decision: "skip", moment: t.key}))]);
+    else if (a === "add") save([{id: it.id, decision: "keep", moment: t.key}]);
+    else if (a === "remove") save([{id: it.id, decision: "skip", moment: t.key}]);
+    else { bigTiles = null; bigList = frames; bigPos = +k.dataset.k; showBig(); }
+  };
+}
 
 function cols() {
-  const ts = [...document.querySelectorAll(".tile")];
-  if (!ts.length || focus < 0) return 1;
-  const t = ts[focus] || ts[0];
-  // how many tiles share this tile's row, for up/down
-  return ts.filter(x => x.parentNode === t.parentNode && x.offsetTop === t.offsetTop).length;
+  const els = [...document.querySelectorAll(".tile")], t = els[focus];
+  if (!t) return 1;
+  return els.filter(x => x.parentNode === t.parentNode && x.offsetTop === t.offsetTop).length;
 }
+
+$("#list").onclick = e => {
+  const el = e.target.closest(".tile"); if (!el) return;
+  const n = +el.dataset.n, t = tiles[shown[n]]; focus = n;
+  const act = e.target.dataset.act;
+  if (act === "stack") openStack(t); else if (act === "big") bigFromTiles(n); else toggle(t);
+};
+$("#close").onclick = closeOverlay;
+$("#big").onclick = e => {
+  const b = e.target.dataset.b;
+  if (b && bigTiles) setIn(bigTiles[bigPos], b === "in");
+  else if (e.target.tagName === "IMG") { if (bigTiles) toggle(bigTiles[bigPos]); }
+  else if (!e.target.closest(".bar")) closeOverlay();
+};
 
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "SELECT") return;
-  const it = focus >= 0 ? items[shown[focus]] : null;
   const k = e.key.toLowerCase();
-  if (k === "escape") { if (bigOn) hideBig(); return; }
+  if (k === "escape") { if (mode) closeOverlay(); return; }
+  if (mode === "big") {
+    if (k === "arrowright") { bigPos = Math.min(bigList.length - 1, bigPos + 1); showBig(); }
+    else if (k === "arrowleft") { bigPos = Math.max(0, bigPos - 1); showBig(); }
+    else if (k === " " || k === "enter") closeOverlay();
+    else if (k === "k" && bigTiles) setIn(bigTiles[bigPos], true);
+    else if (k === "x" && bigTiles) setIn(bigTiles[bigPos], false);
+    else return;
+    e.preventDefault(); return;
+  }
+  if (mode) return;
+  const t = focus >= 0 ? tiles[shown[focus]] : null;
   if (k === "arrowright") { setFocus(focus + 1); e.preventDefault(); }
   else if (k === "arrowleft") { setFocus(focus - 1); e.preventDefault(); }
-  else if (k === "arrowdown" && !bigOn) { setFocus(focus + cols()); e.preventDefault(); }
-  else if (k === "arrowup" && !bigOn) { setFocus(focus - cols()); e.preventDefault(); }
-  else if ((k === " " || k === "enter") && it) { bigOn ? hideBig() : showBig(focus); e.preventDefault(); }
-  else if (k === "k" && it) save([{id: it.id, decision: "keep"}]);
-  else if (k === "x" && it) save([{id: it.id, decision: "skip"}]);
-  else if (k === "u" && it) save([{id: it.id, decision: "undecided"}]);
+  else if (k === "arrowdown") { setFocus(focus + cols()); e.preventDefault(); }
+  else if (k === "arrowup") { setFocus(focus - cols()); e.preventDefault(); }
+  else if (!t) return;
+  else if (k === " " || k === "enter") { bigFromTiles(focus); e.preventDefault(); }
+  else if (k === "k") setIn(t, true);
+  else if (k === "x") setIn(t, false);
+  else if (k === "s" && t.stack) openStack(t);
 });
-$("#big").onclick = e => { if (e.target.tagName !== "IMG") hideBig(); else { toggle(items[shown[focus]]); } };
 
-$("#filter").onclick = e => {
-  if (!e.target.dataset.f) return;
-  filter = e.target.dataset.f;
-  document.querySelectorAll("#filter button").forEach(b => b.classList.toggle("on", b === e.target));
-  focus = -1; render(); window.scrollTo(0, 0);
-};
 $("#section").onchange = e => { section = e.target.value; focus = -1; render(); window.scrollTo(0, 0); };
 $("#accept").onclick = () => {
-  const todo = items.filter(it => (!section || it.section === section) && !picks[it.id] && it.suggest)
-                    .map(it => ({id: it.id, decision: it.suggest}));
-  if (!todo.length) return alert("Nothing undecided with a suggestion in this section.");
-  if (confirm(`Confirm Claude's suggestion on ${todo.length} undecided photos${section ? " in " + section : ""}?`)) save(todo);
+  const todo = [];
+  tiles.filter(t => (!section || t.section === section) && !decided(t))
+       .forEach(t => t.rows.forEach(it => { if (it.suggest) todo.push({id: it.id, decision: it.suggest, moment: t.key}); }));
+  if (!todo.length) return alert("Nothing unconfirmed with a suggestion here.");
+  if (confirm(`Confirm Claude's suggestions on every unconfirmed moment${section ? " in " + section : ""}?`)) save(todo);
 };
 $("#done").onclick = async () => {
   if (!confirm("Finished for now? Your clicks are already saved. This closes the picker.")) return;
@@ -405,18 +538,33 @@ $("#done").onclick = async () => {
 };
 
 fetch("/data").then(r => r.json()).then(d => {
-  items = d.items; picks = d.picks;
-  const secs = [...new Set(items.map(i => i.section).filter(Boolean))];
-  const sel = $("#section");
+  items = d.items; picks = d.picks; items.forEach(it => byId[it.id] = it);
+  hasSug = items.some(i => i.suggest);
+  const idx = {};
+  items.forEach(it => {
+    if (it.stack) (stacks[it.stack] = stacks[it.stack] || []).push(it);
+    if (!it.moment) return;
+    if (!(it.moment in idx)) { idx[it.moment] = tiles.length;
+      tiles.push({key: it.moment, rows: [], stack: it.stack, section: it.section, note: ""}); }
+    const t = tiles[idx[it.moment]]; t.rows.push(it); if (!t.note && it.note) t.note = it.note;
+  });
+  const views = hasSug ? [["all", "All moments"], ["in", "In the book"], ["out", "Left out"], ["undecided", "Not yet confirmed"]]
+                       : [["all", "All"], ["in", "Picked"], ["out", "Not picked"]];
+  $("#view").innerHTML = views.map(([v, l]) => `<button data-v="${v}" class="${v === view ? "on" : ""}">${l}</button>`).join("");
+  $("#view").onclick = e => { if (!e.target.dataset.v) return; view = e.target.dataset.v;
+    document.querySelectorAll("#view button").forEach(b => b.classList.toggle("on", b === e.target));
+    focus = -1; render(); window.scrollTo(0, 0); };
+  if (hasSug) { view = "in"; document.querySelectorAll("#view button").forEach(b => b.classList.toggle("on", b.dataset.v === "in")); }
+  else $("#accept").style.display = "none";
+  $("#help").innerHTML = (hasSug ? "Yellow dashed = Claude's suggestion, green = yours. " : "") +
+    "Click a photo to put the moment in or take it out. <b>Stack of N</b> opens the burst to choose a different frame or add a second. " +
+    "Keys: arrows move, <b>K</b> in, <b>X</b> out (also in the big view), <b>S</b> stack, <b>Space</b> big view, <b>Esc</b> close.";
+  const secs = [...new Set(tiles.map(t => t.section).filter(Boolean))], sel = $("#section");
   if (!secs.length) sel.style.display = "none";
   else {
-    sel.innerHTML = `<option value="">All sections</option>` +
-      secs.map(s => `<option></option>`).join("");
-    [...sel.options].slice(1).forEach((o, k) => { o.value = secs[k]; o.textContent = secs[k]; });
+    sel.innerHTML = `<option value="">All sections</option>` + secs.map(s => `<option>${esc(s)}</option>`).join("");
     section = secs[0]; sel.value = section;
   }
-  if (!items.some(i => i.suggest)) { $("#accept").style.display = "none";
-    document.querySelectorAll('#filter [data-f="sug"], #filter [data-f="notsug"]').forEach(b => b.style.display = "none"); }
   render();
 });
 </script></body></html>

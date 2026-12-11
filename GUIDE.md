@@ -91,15 +91,21 @@ The printer is Mixam. Start with:
   suggestions until they confirm.
 - **For more than a handful of photos, let them pick by clicking.** Typing
   frame numbers from a contact sheet into a chat is slow and error-prone.
-  Write an items list (see `picker.py`: id, path, and optionally group,
-  section, your suggestion and a note), then run `python3 -m booktools
-  picker <book folder> <items.tsv>` in the background. It opens a page in
-  their browser where they click to keep or skip, with your suggestions
-  marked as suggestions, and saves every click to `picks.tsv`. It stops
-  when they click Done, which tells you they've finished. Read their
-  decisions from `picks.tsv` (the last line for each photo wins) and record
-  the picks in `plan.md`. Put the items list in `tmp/`. Its "Not Claude's
-  picks" filter is the pass that catches anything good you passed over.
+  Write an items list (the columns are in `picker.py`), then run `python3 -m
+  booktools picker <book folder> <items.tsv>` in the background. It opens a
+  page in their browser and saves every click to `picks.tsv`. It stops when
+  they click Done, which tells you they've finished. Read their decisions
+  from `picks.tsv` (the last line for each photo wins) and record the picks
+  in `plan.md`. Put the items list in `tmp/`. Never delete or reset
+  `picks.tsv`, even after a test run: every click in it is the person's
+  decision.
+  - A small set needs only `id` and `path`: a plain grid to click through.
+  - For a big pile, choosing moments and choosing frames are separate
+    jobs. Give each frame a `moment` (one tile per moment) and bursts a
+    `stack`, so the person sees one tile per thing that happened and opens
+    a stack only to swap the frame or add a second. If you've suggested
+    picks, the picker opens on "In the book", and its "Left out" view is
+    the pass that catches anything good you passed over.
 - **A new photo is an addition.** Don't cut or swap an existing photo to
   make room for it. The book grows. If they've set a page count or a
   budget, say what the new photo does to it and lay out the options (a
