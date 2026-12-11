@@ -8,7 +8,7 @@ GUIDE.md for how a book is built with them.
 import glob, hashlib, json, os, pathlib, re, shutil, subprocess, tempfile
 from urllib.parse import urlparse
 from urllib.request import url2pathname
-from PIL import Image, ImageChops, ImageCms, ImageDraw, ImageStat
+from PIL import Image, ImageChops, ImageCms, ImageDraw, ImageOps, ImageStat
 
 CSS_PX = 96  # Chrome lays out at 96 px per inch.
 PPI_FLOOR = 200  # Below this a photo starts to look soft on paper at reading distance.
@@ -180,8 +180,11 @@ def extend_bleed(src, out_jpg, top, bottom, left=0, right=0, mode="mirror"):
     reads as a continuation where it wraps a hardcover's board. "stretch"
     repeats the last row instead, for when something sits right at the edge
     and a mirror would show it twice inside the cover. A plain fill gets
-    flagged by preflight as bleed too short."""
-    im = Image.open(src).convert("RGB")
+    flagged by preflight as bleed too short.
+
+    Phones store many photos sideways with an EXIF rotation; the output has
+    no EXIF, so the rotation is applied first or the photo lands sideways."""
+    im = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
 
     def grow(im, before, after, vertical):
         w, h = im.size
@@ -212,8 +215,11 @@ def extend_bleed(src, out_jpg, top, bottom, left=0, right=0, mode="mirror"):
 
 def ppi(photo, printed_w_in, crop=None):
     """Effective pixels per inch of a photo printed printed_w_in wide.
-    crop is (left, top, right, bottom) as fractions of the frame."""
-    w = Image.open(photo).width
+    crop is (left, top, right, bottom) as fractions of the frame. Uses the
+    width as displayed: a photo stored sideways (EXIF rotation 5 to 8) is
+    as wide as its stored height."""
+    im = Image.open(photo)
+    w = im.height if im.getexif().get(274) in (5, 6, 7, 8) else im.width
     if crop:
         w *= crop[2] - crop[0]
     return w / printed_w_in
