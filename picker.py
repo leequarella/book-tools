@@ -442,7 +442,7 @@ function showBig() {
     im.className = s;
     const label = {"keep": "in the book", "sug-keep": "Claude suggests in", "skip": "out", "sug-skip": "Claude suggests out"}[s] || "not decided";
     $("#big .bar").innerHTML = `<b>${bigPos + 1} / ${bigList.length}</b> · ${esc(label)}
-      <button class="btn" data-b="in">In (K)</button> <button class="btn" data-b="out">Out (X)</button><br>${esc(t.note)}`;
+      <button class="btn" data-b="in">In (1)</button> <button class="btn" data-b="out">Reject (R)</button><br>${esc(t.note)}`;
     focus = bigPos;
   } else {
     im.className = "";
@@ -505,8 +505,8 @@ document.addEventListener("keydown", e => {
     if (k === "arrowright") { bigPos = Math.min(bigList.length - 1, bigPos + 1); showBig(); }
     else if (k === "arrowleft") { bigPos = Math.max(0, bigPos - 1); showBig(); }
     else if (k === " " || k === "enter") closeOverlay();
-    else if (k === "k" && bigTiles) setIn(bigTiles[bigPos], true);
-    else if (k === "x" && bigTiles) setIn(bigTiles[bigPos], false);
+    else if (k === "1" && bigTiles) setIn(bigTiles[bigPos], true);
+    else if (k === "r" && bigTiles) setIn(bigTiles[bigPos], false);
     else return;
     e.preventDefault(); return;
   }
@@ -518,8 +518,8 @@ document.addEventListener("keydown", e => {
   else if (k === "arrowup") { setFocus(focus - cols()); e.preventDefault(); }
   else if (!t) return;
   else if (k === " " || k === "enter") { bigFromTiles(focus); e.preventDefault(); }
-  else if (k === "k") setIn(t, true);
-  else if (k === "x") setIn(t, false);
+  else if (k === "1") setIn(t, true);
+  else if (k === "r") setIn(t, false);
   else if (k === "s" && t.stack) openStack(t);
 });
 
@@ -558,7 +558,7 @@ fetch("/data").then(r => r.json()).then(d => {
   else $("#accept").style.display = "none";
   $("#help").innerHTML = (hasSug ? "Yellow dashed = Claude's suggestion, green = yours. " : "") +
     "Click a photo to put the moment in or take it out. <b>Stack of N</b> opens the burst to choose a different frame or add a second. " +
-    "Keys: arrows move, <b>K</b> in, <b>X</b> out (also in the big view), <b>S</b> stack, <b>Space</b> big view, <b>Esc</b> close.";
+    "Keys (as in darktable): arrows move, <b>1</b> in, <b>R</b> reject, also in the big view. <b>S</b> stack, <b>Space</b> big view, <b>Esc</b> close.";
   const secs = [...new Set(tiles.map(t => t.section).filter(Boolean))], sel = $("#section");
   if (!secs.length) sel.style.display = "none";
   else {
