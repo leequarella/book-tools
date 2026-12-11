@@ -96,7 +96,10 @@ The printer is Mixam. Start with:
   page in their browser and saves every click to `picks.tsv`. It stops when
   they click Done, which tells you they've finished. Read their decisions
   from `picks.tsv` (the last line for each photo wins) and record the picks
-  in `plan.md`. Put the items list in `tmp/`. Never delete or reset
+  in `plan.md`. Put the items list in `tmp/`. When choosing from a big pile
+  takes passes of its own (narrowing bursts, grading), keep their results
+  in `selection/`: they're decisions someone may want to revisit, not
+  scratch. Never delete or reset
   `picks.tsv`, even after a test run: every click in it is the person's
   decision.
   - A small set needs only `id` and `path`: a plain grid to click through.
@@ -229,6 +232,7 @@ folder or leftover file is somewhere they might look at the wrong thing.
   | Folder | Holds | Lifetime |
   |---|---|---|
   | `photos/` | the book's copies of its photos | kept |
+  | `selection/` | how photos were chosen: cull and grading results, notes on close calls, the scripts and prompts that made them | kept |
   | `preview/` | what the person reviews: spreads, overview, cover | rebuilt every build |
   | `final/` | exactly the files to upload to Mixam, nothing else | rebuilt by `--print` |
   | `build/` | in-between files: 300 dpi pages, cover renders | rebuilt every build |
