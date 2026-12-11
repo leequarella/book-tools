@@ -219,6 +219,25 @@ def ppi(photo, printed_w_in, crop=None):
     return w / printed_w_in
 
 
+def folio(number, text="", bleed=0.125, edge=0.4, bottom=0.4, sep=" \u00b7 ", cls="folio"):
+    """A page number for one page's HTML, in the outside bottom corner: left
+    on a left-hand (even) page, right on a right-hand (odd) page, where a
+    thumb flicking through finds it. Optional text (a section or month
+    name) sits next to it, the number always at the outer edge:
+    "12 · March" on the left, "March · 13" on the right.
+
+    edge and bottom are inches from the trim. Mixam's quiet area is 0.25 in
+    from the outer edges, so the defaults keep clear of it with room to spare.
+    Style it with a CSS rule for cls; the page must be position:relative."""
+    import html as _html
+    right = number % 2 == 1
+    parts = [str(number)] + ([_html.escape(text)] if text else [])
+    label = sep.join(reversed(parts) if right else parts)
+    side = "right" if right else "left"
+    return (f'<div class="{cls}" style="position:absolute;{side}:{bleed + edge}in;'
+            f'bottom:{bleed + bottom}in;text-align:{side};white-space:nowrap">{label}</div>')
+
+
 def check_sides(pages, sections_open_left=True, pairs_face=True, blanks_only_at_ends=True):
     """Check which side every page lands on. pages is a list of dicts in
     reading order, page 1 first; page 1 is a right-hand page, so odd pages

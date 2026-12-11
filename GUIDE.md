@@ -69,6 +69,8 @@ The printer is Mixam. Start with:
   - captions: none, on every photo, factual or playful, and whether a
     section with a different tone gets a different caption style
   - section headings, or no headings
+  - page numbers, and whether a section or month name runs beside
+    them (`printpipe.folio` puts both in the outside bottom corner)
   - fewer and bigger, or more and smaller
   - whether subjects should look across the gutter at the facing page
   - whether photos merged onto one page keep their single-page size
@@ -376,7 +378,7 @@ band too thin to see.
 
 ## book-tools reference
 
-`printpipe`: `render` (HTML to an exact-size JPEG), `cache_key`, `spreads`,
+`printpipe`: `render` (HTML to an exact-size JPEG), `cache_key`, `folio`, `spreads`,
 `overview`, `side_by_side`, `extend_bleed`, `ppi`, `check_sides`,
 `check_print_against_preview`, `compare`, `info_line`, `write_pdf`,
 `mixam_body`, `mixam_cover_split`, `check_edges`, `record_upload`,
