@@ -422,15 +422,24 @@ function setFocus(n) {
 
 function openOverlay(m) { mode = m; $("#ov").classList.add("on"); $("#big").classList.toggle("on", m === "big");
   $("#stack").style.display = m === "stack" ? "block" : "none"; }
+// A stack opened from the big view closes back to the big view, at the same photo.
+let backToBig = null;
 function closeOverlay() {
   if (mode === "big" && stackTile) { openStack(stackTile); return; }   // back to the stack it came from
+  if (mode === "stack" && backToBig) {
+    bigTiles = backToBig.tiles; bigPos = backToBig.pos; backToBig = null; stackTile = null; showBig(); return;
+  }
   mode = ""; stackTile = null; $("#ov").classList.remove("on"); setFocus(focus);
 }
 
 // Big view walks either the visible tiles (bigTiles set: K/X put the moment
 // in or out) or one stack's frames (bigTiles null: view only).
 let bigTiles = null;
-function bigFromTiles(n) { bigTiles = shown.map(k => tiles[k]); bigPos = n; stackTile = null; showBig(); }
+function bigFromTiles(n) { bigTiles = shown.map(k => tiles[k]); bigPos = n; stackTile = null; backToBig = null; showBig(); }
+function stackFromBig() {
+  const t = bigTiles[bigPos]; if (!t.stack) return;
+  backToBig = {tiles: bigTiles, pos: bigPos}; openStack(t);
+}
 function showBig() {
   openOverlay("big");
   if (bigTiles) bigList = bigTiles.map(t => cover(t)[0]);
@@ -442,7 +451,7 @@ function showBig() {
     im.className = s;
     const label = {"keep": "in the book", "sug-keep": "Claude suggests in", "skip": "out", "sug-skip": "Claude suggests out"}[s] || "not decided";
     $("#big .bar").innerHTML = `<b>${bigPos + 1} / ${bigList.length}</b> · ${esc(label)}
-      <button class="btn" data-b="in">In (1)</button> <button class="btn" data-b="out">Reject (R)</button><br>${esc(t.note)}`;
+      <button class="btn" data-b="in">In (1)</button> <button class="btn" data-b="out">Reject (R)</button>${t.stack ? ` <button class="btn" data-b="stack">View stack (S)</button>` : ""}<br>${esc(t.note)}`;
     focus = bigPos;
   } else {
     im.className = "";
@@ -492,7 +501,8 @@ $("#list").onclick = e => {
 $("#close").onclick = closeOverlay;
 $("#big").onclick = e => {
   const b = e.target.dataset.b;
-  if (b && bigTiles) setIn(bigTiles[bigPos], b === "in");
+  if (b === "stack" && bigTiles) stackFromBig();
+  else if (b && bigTiles) setIn(bigTiles[bigPos], b === "in");
   else if (e.target.tagName === "IMG") { if (bigTiles) toggle(bigTiles[bigPos]); }
   else if (!e.target.closest(".bar")) closeOverlay();
 };
@@ -510,6 +520,7 @@ document.addEventListener("keydown", e => {
       setIn(bigTiles[bigPos], k === "1");
       if (bigPos < bigList.length - 1) { bigPos++; showBig(); }
     }
+    else if (k === "s" && bigTiles) stackFromBig();
     else return;
     e.preventDefault(); return;
   }
@@ -561,7 +572,7 @@ fetch("/data").then(r => r.json()).then(d => {
   else $("#accept").style.display = "none";
   $("#help").innerHTML = (hasSug ? "Yellow dashed = Claude's suggestion, green = yours. " : "") +
     "Click a photo to put the moment in or take it out. <b>Stack of N</b> opens the burst to choose a different frame or add a second. " +
-    "Keys (as in darktable): arrows move, <b>1</b> in, <b>R</b> reject, also in the big view. <b>S</b> stack, <b>Space</b> big view, <b>Esc</b> close.";
+    "Keys (as in darktable): arrows move, <b>1</b> in, <b>R</b> reject, also in the big view. <b>S</b> stack (also in the big view), <b>Space</b> big view, <b>Esc</b> close.";
   const secs = [...new Set(tiles.map(t => t.section).filter(Boolean))], sel = $("#section");
   if (!secs.length) sel.style.display = "none";
   else {
