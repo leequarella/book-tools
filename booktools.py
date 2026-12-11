@@ -2,6 +2,9 @@
 
     python3 -m booktools doctor              check this machine can build a book
     python3 -m booktools new-book <folder>   start a book in a new folder
+    python3 -m booktools picker <book folder> <items.tsv>
+                                             let the person click through
+                                             photos to pick (see picker.py)
 
 Both print what to do next, because the person usually isn't reading them:
 Claude is, and acts on the output. On Windows the command is usually `py`
@@ -101,6 +104,9 @@ def main(argv=sys.argv[1:]):
         sys.exit(doctor())
     if argv[:1] == ["new-book"] and len(argv) == 2:
         return new_book(argv[1])
+    if argv[:1] == ["picker"] and len(argv) == 3:
+        import picker
+        return picker.run(argv[1], argv[2])
     print(__doc__)
     sys.exit(2)
 

@@ -89,6 +89,17 @@ The printer is Mixam. Start with:
   folder for them to pick from, or saying which of two you'd use and why.
   Offer once, and do it only when they say yes. Your suggestions stay
   suggestions until they confirm.
+- **For more than a handful of photos, let them pick by clicking.** Typing
+  frame numbers from a contact sheet into a chat is slow and error-prone.
+  Write an items list (see `picker.py`: id, path, and optionally group,
+  section, your suggestion and a note), then run `python3 -m booktools
+  picker <book folder> <items.tsv>` in the background. It opens a page in
+  their browser where they click to keep or skip, with your suggestions
+  marked as suggestions, and saves every click to `picks.tsv`. It stops
+  when they click Done, which tells you they've finished. Read their
+  decisions from `picks.tsv` (the last line for each photo wins) and record
+  the picks in `plan.md`. Put the items list in `tmp/`. Its "Not Claude's
+  picks" filter is the pass that catches anything good you passed over.
 - **A new photo is an addition.** Don't cut or swap an existing photo to
   make room for it. The book grows. If they've set a page count or a
   budget, say what the new photo does to it and lay out the options (a
@@ -219,7 +230,8 @@ folder or leftover file is somewhere they might look at the wrong thing.
   | `tmp/` | scratch: comparisons, contact sheets, test renders | empty by the end of a session |
   | `archive/` | the files of each printed copy | never touched |
 
-  At the top level: `book.py`, `book.tsv`, `plan.md`, `CLAUDE.md` and
+  At the top level: `book.py`, `book.tsv`, `plan.md`, `CLAUDE.md`,
+  `picks.tsv` (every click in the picker, never rewritten) and
   `uploaded.json` (what was last uploaded). Don't add folders or files
   beyond these without a reason the person agrees with. If you can't say
   which folder something belongs in, it belongs in `tmp/`. New layout code
@@ -362,5 +374,7 @@ band too thin to see.
 
 `bookphotos`: `sync` (refresh the book's copies, returns report lines),
 `path` (the book's copy of a photo).
+
+`picker`: `run` (the click-through picker; `python3 -m booktools picker`).
 
 Read the docstrings. Each one says why the function works the way it does.
