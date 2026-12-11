@@ -505,8 +505,11 @@ document.addEventListener("keydown", e => {
     if (k === "arrowright") { bigPos = Math.min(bigList.length - 1, bigPos + 1); showBig(); }
     else if (k === "arrowleft") { bigPos = Math.max(0, bigPos - 1); showBig(); }
     else if (k === " " || k === "enter") closeOverlay();
-    else if (k === "1" && bigTiles) setIn(bigTiles[bigPos], true);
-    else if (k === "r" && bigTiles) setIn(bigTiles[bigPos], false);
+    // In the big view a decision moves on to the next photo, like culling in darktable.
+    else if ((k === "1" || k === "r") && bigTiles) {
+      setIn(bigTiles[bigPos], k === "1");
+      if (bigPos < bigList.length - 1) { bigPos++; showBig(); }
+    }
     else return;
     e.preventDefault(); return;
   }
