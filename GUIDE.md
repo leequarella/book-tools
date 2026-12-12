@@ -177,17 +177,16 @@ they can't see the work.
   again and that gets deleted under them. `tmp/` is only for scratch they
   never see.
 - **The review copy is the `preview/` folder**: one image per spread as a
-  reader sees it, page 1 alone on the right, plus overview sheets for the
-  shape of the whole book (`printpipe.overview_sheets`). A long book gets
-  several sheets, split at section boundaries and named for what they hold
-  (`_overview_January-June.jpg`): one sheet for 100 spreads is too tall for
-  an image viewer to show, and the book looks like it ends partway. Paging
-  through spread images is easier than a PDF. Link the overview sheets and
-  any spread you changed.
+  reader sees it, page 1 alone on the right, and the same spreads as one
+  PDF, a spread per page (`printpipe.review_pdf`). The PDF is the main
+  thing to link: the person pages through it with the arrow keys like the
+  book. Don't make a sheet of every spread at once: it needs zooming and
+  scrolling in every direction, and a long book's sheet is too tall for a
+  viewer to show, so the book looks like it ends partway. Link single
+  spread images for the pages you changed.
 - **Whole-book options get a subfolder each, named for the option**:
   comparing orientations means `preview/portrait/` and
-  `preview/landscape/`, each a complete review copy (spreads and overview
-  sheets), and the comparison sheet in `preview/`. When the person picks
+  `preview/landscape/`, each a complete review copy (spreads and PDF), and the comparison sheet in `preview/`. When the person picks
   one, the chosen copy goes back to `preview/` itself and the other is
   deleted.
 - **For an either-or choice, render both** with `printpipe.side_by_side`
@@ -250,7 +249,7 @@ folder or leftover file is somewhere they might look at the wrong thing.
   |---|---|---|
   | `photos/` | the book's copies of its photos | kept |
   | `selection/` | how photos were chosen: cull and grading results, notes on close calls, the scripts and prompts that made them | kept |
-  | `preview/` | everything the person reviews: spreads, overview sheets, cover, comparison and option sheets; one subfolder per whole-book option while they choose | rebuilt every build |
+  | `preview/` | everything the person reviews: spreads, the review PDF, cover, comparison and option sheets; one subfolder per whole-book option while they choose | rebuilt every build |
   | `final/` | exactly the files to upload to Mixam, nothing else | rebuilt by `--print` |
   | `build/` | in-between files: 300 dpi pages, cover renders | rebuilt every build |
   | `cache/` | rendered pages | safe to delete, the next build is slow |
@@ -394,7 +393,7 @@ band too thin to see.
 ## book-tools reference
 
 `printpipe`: `render` (HTML to an exact-size JPEG), `cache_key`, `folio`, `spreads`,
-`overview`, `overview_sheets`, `side_by_side`, `extend_bleed`, `ppi`, `check_sides`,
+`overview`, `review_pdf`, `side_by_side`, `extend_bleed`, `ppi`, `check_sides`,
 `check_print_against_preview`, `compare`, `info_line`, `write_pdf`,
 `mixam_body`, `mixam_cover_split`, `check_edges`, `record_upload`,
 `changed_since_upload`.

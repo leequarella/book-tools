@@ -153,42 +153,14 @@ def overview(spread_paths, out_jpg, tile_w, cols=5, gap=10, bg="#888", margin=0,
     sheet.save(out_jpg, quality=quality)
 
 
-def overview_sheets(spread_paths, out_dir, labels=None, tile_w=360, max_spreads=40, **kw):
-    """The whole book as overview sheets a person can actually open: one
-    sheet for a short book, several for a long one. A single sheet for a
-    200-page book is thousands of pixels tall, and image viewers show only
-    the top of it, so it looks like the book stops partway.
-
-    labels, one per spread (its month or section), make the splits land
-    on section boundaries and name the files by what's in them:
-    "_overview_January-June.jpg". Without labels: "_overview_1.jpg", ...
-    Removes older overview sheets in out_dir. Returns the paths written."""
-    import math
-    for old in glob.glob(os.path.join(out_dir, "_overview*.jpg")) + glob.glob(os.path.join(out_dir, "_all_spreads.jpg")):
-        os.remove(old)
-    n = len(spread_paths)
-    sheets = max(1, math.ceil(n / max_spreads))
-    cuts = [round(n * k / sheets) for k in range(1, sheets)]
-    if labels:
-        # Move each cut to the nearest change of label.
-        changes = [i for i in range(1, n) if labels[i] != labels[i - 1]]
-        cuts = sorted({min(changes, key=lambda c: abs(c - x)) for x in cuts}) if changes else cuts
-    bounds = [0] + cuts + [n]
-    out = []
-    for a, b in zip(bounds, bounds[1:]):
-        if b <= a:
-            continue
-        if sheets == 1:
-            name = "_overview.jpg"
-        elif labels:
-            first, last = labels[a], labels[b - 1]
-            name = f"_overview_{first}.jpg" if first == last else f"_overview_{first}-{last}.jpg"
-        else:
-            name = f"_overview_{len(out) + 1}.jpg"
-        path = os.path.join(out_dir, name)
-        overview(spread_paths[a:b], path, tile_w, **kw)
-        out.append(path)
-    return out
+def review_pdf(spread_paths, out_pdf):
+    """Every spread as one page of a PDF, in order, for the person to page
+    through like the book: arrow keys in any PDF viewer, nothing to zoom or
+    scroll. A sheet of all spreads at once needs zooming and panning to see
+    anything, and a long book's sheet is too tall for a viewer to show."""
+    w, h = Image.open(spread_paths[0]).size
+    write_pdf(spread_paths, out_pdf, (w / CSS_PX, h / CSS_PX))
+    return out_pdf
 
 
 def side_by_side(paths, out_jpg, labels=None, height=1200, gap=40, bg="#777", quality=88):
