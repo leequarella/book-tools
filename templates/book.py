@@ -190,7 +190,7 @@ def main():
         return
     pages = render_pages(rows, 1, os.path.join(BUILD, "preview_pages"), 85)
     spreads = printpipe.spreads(pages, PREVIEW, "#d9d6cf")
-    printpipe.overview(spreads, os.path.join(PREVIEW, "_all_spreads.jpg"), tile_w=360)
+    sheets = printpipe.overview_sheets(spreads, PREVIEW)
     problems = checks(rows)
     if "--print" in sys.argv:
         prints = render_pages(rows, DPI / printpipe.CSS_PX, PRINT, 95)
@@ -211,7 +211,7 @@ def main():
     leftover = os.listdir(TMP) if os.path.isdir(TMP) else []
     if leftover:
         problems.append(f"tmp/ holds {len(leftover)} file(s): delete them once what they were for is settled")
-    print("review:", printpipe.uri(os.path.join(PREVIEW, "_all_spreads.jpg")))
+    print("review:", *(printpipe.uri(p) for p in sheets), sep="\n  ")
     for p in problems:
         print("CHECK:", p)
 
