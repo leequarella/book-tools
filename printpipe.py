@@ -5,7 +5,7 @@ one HTML document per page and calls these functions to render it, assemble
 review spreads, check the book, and write the files a printer takes. See
 GUIDE.md for how a book is built with them.
 """
-import glob, hashlib, json, os, pathlib, re, shutil, subprocess, tempfile
+import glob, hashlib, json, math, os, pathlib, re, shutil, subprocess, tempfile
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 from PIL import Image, ImageChops, ImageCms, ImageDraw, ImageOps, ImageStat
@@ -233,6 +233,92 @@ def ppi(photo, printed_w_in, crop=None):
     if crop:
         w *= crop[2] - crop[0]
     return w / printed_w_in
+
+
+def _trees(a, i, j, memo):
+    """Every way to build photos i..j-1, in order, from side-by-side and
+    stacked pairs: (aspect, tree). A tree is a photo index or (kind, left,
+    right) with kind "h" (side by side) or "v" (stacked)."""
+    if (i, j) in memo:
+        return memo[(i, j)]
+    if j - i == 1:
+        out = [(a[i], i)]
+    else:
+        out = []
+        for k in range(i + 1, j):
+            for la, lt in _trees(a, i, k, memo):
+                for ra, rt in _trees(a, k, j, memo):
+                    out.append((la + ra, ("h", lt, rt)))                  # heights match: aspects add
+                    out.append((1 / (1 / la + 1 / ra), ("v", lt, rt)))   # widths match: inverses add
+    memo[(i, j)] = out
+    return out
+
+
+def _tree_aspect(tree, a):
+    if isinstance(tree, int):
+        return a[tree]
+    kind, l, r = tree
+    la, ra = _tree_aspect(l, a), _tree_aspect(r, a)
+    return la + ra if kind == "h" else 1 / (1 / la + 1 / ra)
+
+
+def _place(tree, a, x, y, w, h, boxes):
+    if isinstance(tree, int):
+        boxes.append((tree, x, y, w, h))
+        return
+    kind, l, r = tree
+    la, ra = _tree_aspect(l, a), _tree_aspect(r, a)
+    if kind == "h":
+        lw = w * la / (la + ra)
+        _place(l, a, x, y, lw, h, boxes); _place(r, a, x + lw, y, w - lw, h, boxes)
+    else:
+        lh = h * (1 / la) / (1 / la + 1 / ra)
+        _place(l, a, x, y, w, lh, boxes); _place(r, a, x, y + lh, w, h - lh, boxes)
+
+
+def pack(aspects, W, H, gap, max_trim=0.15, pixels_wide=None):
+    """Lay photos out in reading order as one solid rectangle inside a W x H
+    box, built from photos side by side and stacked, nested any way: rows,
+    columns, one big photo beside two stacked. Rows alone can't make a clean
+    block from mixed counts: three photos come out two plus one, five come
+    out two plus three, with a ragged edge or a photo stranded in white.
+
+    aspects are width/height. When the block can fill the whole box by
+    trimming each photo by at most max_trim, it does, so pages share one
+    edge; otherwise photos stay whole and the block is centred. The gaps
+    are cut out of each photo's slot, a sliver of trim. pixels_wide, if
+    given (one per photo, rotation applied), steers small files away from
+    big slots, where they'd print under PPI_FLOOR.
+
+    Returns (score, [(index, x, y, w, h)]) in inches inside the box. score
+    is the share of the box covered, less charges for trimming, for a photo
+    far smaller than another, and for soft prints; compare it across ways
+    of splitting photos into pages. Tries every arrangement, which is fast
+    up to six photos and slows sharply past that."""
+    a = list(aspects)
+    best = (-1, [])
+    for R, tree in _trees(a, 0, len(a), {}):
+        stretch = (W / H) / R
+        if 1 / (1 + max_trim) <= stretch <= 1 + max_trim:
+            bw, bh = W, H
+            score = 1 - 1.5 * abs(stretch - 1)
+        else:
+            bw, bh = (W, W / R) if R > W / H else (H * R, H)
+            score = bw * bh / (W * H)
+        boxes = []
+        # Lay out the block grown by one gap, then inset every slot by half a
+        # gap, so the outer edges land on the block's edges.
+        x0, y0 = (W - bw) / 2, (H - bh) / 2
+        _place(tree, a, x0 - gap / 2, y0 - gap / 2, bw + gap, bh + gap, boxes)
+        boxes = [(i, x + gap / 2, y + gap / 2, w - gap, h - gap) for i, x, y, w, h in boxes]
+        areas = [w * h for _, _, _, w, h in boxes]
+        # A photo far smaller than another reads as a thumbnail beside it.
+        score -= 0.3 * max(0.0, math.log(max(areas) / min(areas)) - math.log(3))
+        if pixels_wide:
+            score -= 0.4 * sum(1 for i, _, _, w, _ in boxes if pixels_wide[i] / w < PPI_FLOOR)
+        if score > best[0]:
+            best = (score, boxes)
+    return best
 
 
 def folio(number, text="", bleed=0.125, edge=0.4, bottom=0.4, sep=" \u00b7 ", cls="folio"):

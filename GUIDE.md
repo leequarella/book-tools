@@ -217,6 +217,11 @@ into book-tools instead of being copied in.
   the photos' modification times. Re-editing one photo re-renders one page.
   Spreads, the overview and the PDFs are assembled from page images, never
   rendered as one document.
+- **Page layouts come from `printpipe.pack`.** It turns a page's photos,
+  in order, into one solid block of photos side by side and stacked, and
+  scores it, so pagination can compare ways of splitting photos into pages.
+  A page the person wants arranged differently is an override in `book.py`,
+  not a change to `pack`.
 - **Mock up early** from whatever picks exist. The first mockup's job is to
   expose structural problems (wrong page shape, groups that don't work)
   before the person has invested in details.
